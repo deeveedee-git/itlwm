@@ -454,6 +454,7 @@ private:
     void publishWCLBeacon(const ieee80211_node *, const uint8_t *, size_t);
     void keepWCLScanResult(const AirportWCL::BeaconMetadata *, size_t);
     void clearWCLScanResults();
+    void waitWCLDeauthTx();
     IOTimerEventSource *joinTimer;
     uint8_t joinBSSID[6];
     bool scanPending;
@@ -472,6 +473,8 @@ private:
         void *data;
     };
     static constexpr unsigned kWCLScanResultCopies = 96;
+    // Leave deauth Tx wait: covers a background scan's ~120 ms off-channel dwell.
+    static constexpr uint32_t kWCLDeauthTxWaitMS = 150;
     WCLScanResultCopy wclScanResults[kWCLScanResultCopies] = {};
     unsigned wclScanResultCount = 0;
     bool wclBssValid;
