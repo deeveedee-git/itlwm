@@ -9223,6 +9223,9 @@ iwx_del_task(struct iwx_softc *sc, struct taskq *taskq, struct task *task)
 int ItlIwx::
 iwx_scan(struct iwx_softc *sc)
 {
+    /* A scan command sent while the firmware loads makes it assert when it starts. */
+    if (!sc->sc_uc.uc_ok)
+        return ENXIO;
     XYLog("%s\n", __FUNCTION__);
     struct ieee80211com *ic = &sc->sc_ic;
     struct _ifnet *ifp = IC2IFP(ic);
@@ -9287,8 +9290,8 @@ iwx_bgscan(struct ieee80211com *ic)
 }
 
 /*
- * Called while ic_state is SCAN (see ic_join_now): the newstate task's
- * SCAN -> SCAN transition acts on the request.
+ * Called while ic_state is SCAN (see ic_join_now, ic_restart_scan): the
+ * newstate task's SCAN -> SCAN transition acts on the request.
  */
 int ItlIwx::
 iwx_join_now(struct ieee80211com *ic)
@@ -9300,8 +9303,17 @@ iwx_join_now(struct ieee80211com *ic)
 }
 
 int ItlIwx::
+iwx_restart_scan(struct ieee80211com *ic)
+{
+    ic->ic_scan_restart = true;
+    return iwx_newstate(ic, IEEE80211_S_SCAN, -1);
+}
+
+int ItlIwx::
 iwx_umac_scan_abort(struct iwx_softc *sc)
 {
+    if (!sc->sc_uc.uc_ok)
+        return ENXIO;
     struct iwx_umac_scan_abort cmd = { 0 };
     
     return iwx_send_cmd_pdu(sc,
@@ -9315,10 +9327,53 @@ iwx_scan_abort(struct iwx_softc *sc)
     XYLog("%s\n", __FUNCTION__);
     int err;
     
+    /* The aborted scan's completion can arrive while we wait for the reply. */
+    sc->sc_scan_abort_pending = true;
+    sc->sc_scan_abort_done = 0;
     err = iwx_umac_scan_abort(sc);
     if (err == 0)
         sc->sc_flags &= ~(IWX_FLAG_SCANNING | IWX_FLAG_BGSCAN);
+    else
+        sc->sc_scan_abort_pending = false;
     return err;
+}
+
+/*
+ * Abort the scan in progress, if any, before the newstate task scans or
+ * joins again, and wait for the aborted scan's completion notification as
+ * iwlwifi does: a scan request sent before it can make the UMAC assert
+ * (0x20002806). Without the completion the firmware may still be scanning;
+ * restart it rather than scan or join on top of it.
+ */
+enum iwx_scan_abort_result ItlIwx::
+iwx_scan_abort_wait(struct iwx_softc *sc, int generation)
+{
+    int err;
+
+    if (!(sc->sc_flags & IWX_FLAG_SCANNING))
+        return IWX_SCAN_NOT_RUNNING;
+    err = iwx_scan_abort(sc);
+    /*
+     * The abort waits for the firmware's reply. If the firmware was
+     * restarted meanwhile (iwx_stop(), e.g. for a new MAC address), the
+     * caller is stale: a scan command now would reach a firmware that is
+     * still loading, which then asserts (0x103D) when it starts.
+     */
+    if (generation != sc->sc_generation)
+        return IWX_SCAN_ABORT_STALE;
+    if (err)
+        return IWX_SCAN_ABORT_FAILED;
+    if (!sc->sc_scan_abort_done)
+        err = iwx_wait_notification(sc, &sc->sc_scan_abort_done, 1,
+                                    IWX_SCAN_ABORT_DONE_TIMEOUT_MS);
+    if (generation != sc->sc_generation)
+        return IWX_SCAN_ABORT_STALE;
+    if (err || !sc->sc_scan_abort_done) {
+        XYLog("%s: no completion for the aborted scan, restarting firmware\n", DEVNAME(sc));
+        task_add(systq, &sc->init_task);
+        return IWX_SCAN_ABORT_TIMEOUT;
+    }
+    return IWX_SCAN_ABORTED;
 }
 
 int ItlIwx::
@@ -10473,11 +10528,60 @@ iwx_newstate_task(void *psc)
              */
             if (sc->sc_join_now) {
                 sc->sc_join_now = false;
-                if (!(sc->sc_flags & IWX_FLAG_SCANNING) ||
-                    that->iwx_scan_abort(sc) == 0) {
-                    ieee80211_end_scan(&ic->ic_if);
-                    splx(s);
-                    return;
+                ic->ic_scan_restart = false;
+                switch (that->iwx_scan_abort_wait(sc, generation)) {
+                    case IWX_SCAN_NOT_RUNNING:
+                    case IWX_SCAN_ABORTED:
+                        ieee80211_end_scan(&ic->ic_if);
+                        splx(s);
+                        return;
+                    case IWX_SCAN_ABORT_FAILED:
+                        break;
+                    case IWX_SCAN_ABORT_STALE:
+                    case IWX_SCAN_ABORT_TIMEOUT:
+                        splx(s);
+                        return;
+                }
+            }
+            /*
+             * A system scan request arrived during our scan: start over
+             * with the channels it asked for. If the abort fails, the
+             * request completes with the scan in progress.
+             * ic_scan_restart is cleared only once the old scan is over:
+             * while it is set, the old scan's end doesn't complete the
+             * system request.
+             */
+            if (ic->ic_scan_restart) {
+                switch (that->iwx_scan_abort_wait(sc, generation)) {
+                    case IWX_SCAN_ABORTED:
+                        /*
+                         * A long all-passive scan request sent within ~2 ms
+                         * of an abort can make the UMAC assert (0x20002806)
+                         * ~9 ms later.
+                         */
+                        {
+                            int never = 0;
+                            that->iwx_wait_notification(sc, &never, 1,
+                                                        IWX_SCAN_RESTART_DELAY_MS);
+                        }
+                        if (generation != sc->sc_generation) {
+                            splx(s);
+                            return;
+                        }
+                        /* FALLTHROUGH */
+                    case IWX_SCAN_NOT_RUNNING:
+                        ic->ic_scan_restart = false;
+                        goto next_scan;
+                    case IWX_SCAN_ABORT_FAILED:
+                        ic->ic_scan_restart = false;
+                        break;
+                    case IWX_SCAN_ABORT_TIMEOUT:
+                        ic->ic_scan_restart = false;
+                        splx(s);
+                        return;
+                    case IWX_SCAN_ABORT_STALE:
+                        splx(s);
+                        return;
                 }
             }
             if (sc->sc_flags & IWX_FLAG_SCANNING) {
@@ -11278,6 +11382,8 @@ iwx_stop(struct _ifnet *ifp)
     ifp->if_flags &= ~IFF_RUNNING;
 #ifdef AIRPORT_WCL
     // A stopped firmware scan cannot deliver its completion event.
+    sc->sc_scan_abort_pending = false;
+    ic->ic_scan_restart = false;
     ic->ic_flags &= ~(IEEE80211_F_BGSCAN | IEEE80211_F_ASCAN);
     ic->ic_wcl_scan_requested = false;
     ic->ic_wcl_scan_active = false;
@@ -12012,6 +12118,14 @@ iwx_rx_pkt(struct iwx_softc *sc, struct iwx_rx_data *data, struct mbuf_list *ml)
             case IWX_SCAN_COMPLETE_UMAC: {
                 struct iwx_umac_scan_complete *notif;
                 SYNC_RESP_STRUCT(notif, pkt, struct iwx_umac_scan_complete *);
+                /* The end of an aborted scan, not of the one that followed. */
+                if (sc->sc_scan_abort_pending &&
+                    notif->status == IWX_SCAN_OFFLOAD_ABORTED) {
+                    sc->sc_scan_abort_done = 1;
+                    getMainCommandGate()->commandWakeup(&sc->sc_scan_abort_done);
+                    break;
+                }
+                sc->sc_scan_abort_pending = false;
                 iwx_endscan(sc);
                 break;
             }
@@ -12019,6 +12133,10 @@ iwx_rx_pkt(struct iwx_softc *sc, struct iwx_rx_data *data, struct mbuf_list *ml)
             case IWX_SCAN_ITERATION_COMPLETE_UMAC: {
                 struct iwx_umac_scan_iter_complete_notif *notif;
                 SYNC_RESP_STRUCT(notif, pkt, struct iwx_umac_scan_iter_complete_notif *);
+                if (sc->sc_scan_abort_pending &&
+                    notif->status == IWX_SCAN_OFFLOAD_ABORTED)
+                    break;
+                sc->sc_scan_abort_pending = false;
                 iwx_endscan(sc);
                 break;
             }
@@ -14077,6 +14195,7 @@ iwx_attach(struct iwx_softc *sc, struct pci_attach_args *pa)
     ic->ic_node_alloc = iwx_node_alloc;
     ic->ic_bgscan_start = iwx_bgscan;
     ic->ic_join_now = iwx_join_now;
+    ic->ic_restart_scan = iwx_restart_scan;
     ic->ic_set_key = iwx_set_key;
     ic->ic_delete_key = iwx_delete_key;
     

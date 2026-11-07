@@ -439,9 +439,12 @@ struct ieee80211com {
     /*
      * Optional, called while ic_state is SCAN. ic_join_now ends the scan in
      * progress and selects the BSS from the node table now, for a join
-     * request. Without it, the join waits for the end of the scan.
+     * request. ic_restart_scan starts the scan in progress over, so that a
+     * system scan request's channels are scanned while it is pending.
+     * Without them, such a request waits for the end of the scan.
      */
     int             (*ic_join_now)(struct ieee80211com *);
+    int             (*ic_restart_scan)(struct ieee80211com *);
     /* The channel width has changed (20<->2040) */
     void            (*ic_update_chw)(struct ieee80211com *);
 #ifdef AIRPORT_WCL
@@ -470,6 +473,11 @@ struct ieee80211com {
      */
     uint8_t         ic_join_chan_scanned;
     uint8_t         ic_join_chan_retries;
+    /*
+     * Set by ic_restart_scan until the restarted scan has started: a scan
+     * end meanwhile is that of the scan being replaced.
+     */
+    bool            ic_scan_restart;
     void            (*ic_event_handler)(struct ieee80211com *, int, void *);
 	CTimeout*		ic_bgscan_timeout;
 	uint32_t		ic_bgscan_fail;

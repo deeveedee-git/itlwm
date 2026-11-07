@@ -592,6 +592,20 @@ struct iwx_ba_task_data {
     uint32_t        stop_tidmask;
 };
 
+/* An aborted scan's completion notification usually arrives a few ms after the reply. */
+#define IWX_SCAN_ABORT_DONE_TIMEOUT_MS	100
+/* A scan request right after an abort can make the UMAC assert. */
+#define IWX_SCAN_RESTART_DELAY_MS	20
+
+/* Outcome of iwx_scan_abort_wait(). */
+enum iwx_scan_abort_result {
+	IWX_SCAN_NOT_RUNNING,		/* no scan was running */
+	IWX_SCAN_ABORTED,		/* aborted, its completion arrived */
+	IWX_SCAN_ABORT_FAILED,		/* abort command failed, scan goes on */
+	IWX_SCAN_ABORT_STALE,		/* firmware was restarted meanwhile */
+	IWX_SCAN_ABORT_TIMEOUT,		/* no completion, firmware restart queued */
+};
+
 struct iwx_softc {
 	struct device sc_dev;
 	struct ieee80211com sc_ic;
@@ -693,6 +707,10 @@ struct iwx_softc {
 
 	int sc_intmask;
 	int sc_flags;
+	/* A scan was aborted; its completion must not end the next scan. */
+	bool sc_scan_abort_pending;
+	/* 1 once the aborted scan's completion notification has arrived. */
+	int sc_scan_abort_done;
 	/* A join request ends the scan in progress (iwx_join_now()). */
 	bool sc_join_now;
 

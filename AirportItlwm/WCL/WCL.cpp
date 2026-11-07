@@ -275,7 +275,19 @@ IOReturn AirportItlwmSkywalkInterface::beginWCLScan(apple80211ScanRequest *reque
             scanSource->cancelTimeout();
             return kIOReturnBusy;
         }
-    } else if (ic->ic_state != IEEE80211_S_SCAN) {
+    } else if (ic->ic_state == IEEE80211_S_SCAN) {
+        /*
+         * The driver's own scan is running and may already be past the
+         * requested channels, and the system keeps only the results that
+         * arrive while its request is pending. Where the HAL can, restart
+         * the scan with the requested channels; its end completes this
+         * request. Otherwise the end of the scan in progress does.
+         */
+        if (ic->ic_restart_scan) {
+            scanSkipCompletion = false;
+            ic->ic_restart_scan(ic);
+        }
+    } else {
         int error = ic->ic_newstate(ic, IEEE80211_S_SCAN, -1);
         if (error) {
             scanPending = false;
@@ -783,6 +795,9 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
             break;
         }
         case IEEE80211_EVT_SCAN_DONE:
+            /* The end of a scan being replaced (ic_scan_restart). */
+            if (scanPending && ic->ic_scan_restart)
+                break;
             if (scanPending) {
                 if (scanSkipCompletion)
                     scanSkipCompletion = false;
