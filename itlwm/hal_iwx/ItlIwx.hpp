@@ -428,6 +428,7 @@ public:
     void    iwx_del_task(struct iwx_softc *, struct taskq *, struct task *);
     int    iwx_scan(struct iwx_softc *);
     static int    iwx_bgscan(struct ieee80211com *);
+    static int    iwx_join_now(struct ieee80211com *);
     int    iwx_umac_scan_abort(struct iwx_softc *);
     int    iwx_scan_abort(struct iwx_softc *);
     int    iwx_rs_rval2idx(uint8_t);

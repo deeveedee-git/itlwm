@@ -436,6 +436,12 @@ struct ieee80211com {
 				    struct ieee80211_node *, u_int8_t);
 	void			(*ic_updateprot)(struct ieee80211com *);
 	int			(*ic_bgscan_start)(struct ieee80211com *);
+    /*
+     * Optional, called while ic_state is SCAN. ic_join_now ends the scan in
+     * progress and selects the BSS from the node table now, for a join
+     * request. Without it, the join waits for the end of the scan.
+     */
+    int             (*ic_join_now)(struct ieee80211com *);
     /* The channel width has changed (20<->2040) */
     void            (*ic_update_chw)(struct ieee80211com *);
 #ifdef AIRPORT_WCL
@@ -452,6 +458,18 @@ struct ieee80211com {
     uint64_t ic_wcl_tx_packets[4];
     uint64_t ic_wcl_rx_packets[4];
 #endif
+    /*
+     * Channel of the BSS a join request named (0 = unknown). The next scan
+     * covers only this channel; it is cleared when that scan is started.
+     */
+    uint8_t         ic_join_chan;
+    /*
+     * Channel of the scan that just ran as such a one-channel join scan
+     * (0 = the last scan wasn't one), and how often it was repeated because
+     * the BSS wasn't found: one look can miss it.
+     */
+    uint8_t         ic_join_chan_scanned;
+    uint8_t         ic_join_chan_retries;
     void            (*ic_event_handler)(struct ieee80211com *, int, void *);
 	CTimeout*		ic_bgscan_timeout;
 	uint32_t		ic_bgscan_fail;

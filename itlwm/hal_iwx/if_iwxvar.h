@@ -693,6 +693,8 @@ struct iwx_softc {
 
 	int sc_intmask;
 	int sc_flags;
+	/* A join request ends the scan in progress (iwx_join_now()). */
+	bool sc_join_now;
 
 	uint32_t sc_fh_init_mask;
 	uint32_t sc_hw_init_mask;
