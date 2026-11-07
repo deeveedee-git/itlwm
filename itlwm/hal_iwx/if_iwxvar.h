@@ -592,6 +592,10 @@ struct iwx_ba_task_data {
     uint32_t        stop_tidmask;
 };
 
+/* ALIVE normally arrives ~100-110 ms after the firmware load. */
+#define IWX_ALIVE_TIMEOUT_MS		1000
+/* iwx_init()'s first attempt: after some wakes it never reports ALIVE, the retry does. */
+#define IWX_ALIVE_TIMEOUT_FIRST_MS	300
 /* An aborted scan's completion notification usually arrives a few ms after the reply. */
 #define IWX_SCAN_ABORT_DONE_TIMEOUT_MS	100
 /* A scan request right after an abort can make the UMAC assert. */
@@ -713,6 +717,8 @@ struct iwx_softc {
 	int sc_scan_abort_done;
 	/* A join request ends the scan in progress (iwx_join_now()). */
 	bool sc_join_now;
+	/* How long to wait for ALIVE, in ms (0 = IWX_ALIVE_TIMEOUT_MS). */
+	uint32_t sc_alive_timeout;
 
 	uint32_t sc_fh_init_mask;
 	uint32_t sc_hw_init_mask;

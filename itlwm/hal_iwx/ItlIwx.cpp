@@ -5095,7 +5095,8 @@ iwx_load_firmware(struct iwx_softc *sc)
         return err;
     }
     
-    err = iwx_wait_notification(sc, &sc->sc_uc.uc_intr, 1, 1000);
+    err = iwx_wait_notification(sc, &sc->sc_uc.uc_intr, 1,
+                                sc->sc_alive_timeout ? sc->sc_alive_timeout : IWX_ALIVE_TIMEOUT_MS);
     if (err == ENXIO)
         return err;
     if (!err && !sc->sc_uc.uc_ok)
@@ -11186,7 +11187,16 @@ iwx_init(struct _ifnet *ifp)
         ic->ic_event_handler(ic, IEEE80211_EVT_DRIVER_RESET_BEGIN, NULL);
 #endif
     for (int attempt = 0; ; attempt++) {
+        /*
+         * After some wakes from S0ix the first firmware load never reports
+         * ALIVE (the UMAC starts, the LMAC doesn't), while a normal load
+         * reports it after about 100-110 ms. The retry below, after
+         * iwx_stop_device(), works; so wait only briefly on the first
+         * attempt and the full time on the retry.
+         */
+        sc->sc_alive_timeout = attempt == 0 ? IWX_ALIVE_TIMEOUT_FIRST_MS : IWX_ALIVE_TIMEOUT_MS;
         err = iwx_init_hw(sc);
+        sc->sc_alive_timeout = 0;
         if (generation != sc->sc_generation)
             return ENXIO;
         if (!err)
