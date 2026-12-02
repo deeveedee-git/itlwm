@@ -91,9 +91,8 @@ xcodebuild -project itlwm.xcodeproj -scheme AirportItlwm-Tahoe \
 
 Check out our [FAQ Page](https://openintelwireless.github.io/itlwm/FAQ) for more info.
 
-If you have other questions or feedback, feel free to [![Join the chat at https://gitter.im/OpenIntelWireless/itlwm](https://badges.gitter.im/OpenIntelWireless/itlwm.svg)](https://gitter.im/OpenIntelWireless/itlwm?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge).
-
-We only accept bug reports in GitHub Issues, before opening an issue, you're recommended to reconfirm it with us on [Gitter](https://gitter.im/OpenIntelWireless/itlwm); once it's confirmed, please use the provided issue template.
+This fork has no issue tracker. Each commit message documents its change and the
+logs behind it.
 
 ## Credits
 
@@ -103,6 +102,8 @@ We only accept bug reports in GitHub Issues, before opening an issue, you're rec
 - [ErrorErrorError](https://github.com/ErrorErrorError) for UserClient bug fixes
 - [Intel](https://www.intel.com) for [Wireless Adapter Firmwares](https://www.intel.com/content/www/us/en/support/articles/000005511/network-and-io/wireless.html) and [iwlwifi](https://wireless.wiki.kernel.org/en/users/drivers/iwlwifi)
 - [Linux](https://www.kernel.org) for [iwlwifi](https://wireless.wiki.kernel.org/en/users/drivers/iwlwifi)
+- [laobamac](https://github.com/laobamac) for AirportItlwm on macOS Sequoia and Tahoe (native Wi-Fi interface), AppleVTD support, and HE
+- The contributors to [laobamac/itlwm](https://github.com/laobamac/itlwm/graphs/contributors)
 - [mercurysquad](https://github.com/mercurysquad) for [Voodoo80211](https://github.com/mercurysquad/Voodoo80211)
 - [OpenBSD](https://openbsd.org) for [net80211, iwn, iwm, and iwx](https://github.com/openbsd/src)
 - [pigworlds](https://github.com/OpenIntelWireless/itlwm/commits?author=pigworlds) for DVM devices support, MIRA bug fixes, and Tx aggregation for MVM Gen 1 devices
