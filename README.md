@@ -48,6 +48,9 @@ been tested on the AX201.
 Each commit message explains what it changes and why. Anyone is welcome to port
 any of it.
 
+For recommended macOS, boot-argument and router settings, see
+[WIFI-SETTINGS.md](WIFI-SETTINGS.md).
+
 There are no release builds: build the kexts as described below.
 
 ## AirportItlwm on macOS Sequoia
