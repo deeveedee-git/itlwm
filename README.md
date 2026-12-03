@@ -51,7 +51,43 @@ any of it.
 For recommended macOS, boot-argument and router settings, see
 [WIFI-SETTINGS.md](WIFI-SETTINGS.md).
 
-There are no release builds: build the kexts as described below.
+There are no release builds: build the kexts as described in Building.
+
+## Building
+
+You need Xcode (it includes Python 3, which the build uses to pack the Intel
+firmware into the kext) and acidanthera's MacKernelSDK. MacKernelSDK is not part
+of this repository: clone it into a `MacKernelSDK` folder next to
+`itlwm.xcodeproj`. Without it, the build fails with
+`'libkern/libkern.h' file not found`.
+
+```sh
+git clone https://github.com/deeveedee-git/itlwm.git
+cd itlwm
+git clone https://github.com/acidanthera/MacKernelSDK.git
+```
+
+If you downloaded this repository as a ZIP file, put the MacKernelSDK clone in
+the same place: `MacKernelSDK/Headers/libkern/libkern.h` must exist next to
+`itlwm.xcodeproj`.
+
+Then build the kext for your macOS version, in Xcode (scheme
+`AirportItlwm-Tahoe` or `AirportItlwm-Sequoia`) or from Terminal:
+
+```sh
+# macOS Tahoe 26
+xcodebuild -project itlwm.xcodeproj -scheme AirportItlwm-Tahoe \
+  -configuration Release ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO build
+
+# macOS Sequoia 15.2 and later
+xcodebuild -project itlwm.xcodeproj -scheme AirportItlwm-Sequoia \
+  -configuration Release ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO build
+```
+
+Xcode puts the kext in its DerivedData folder:
+`~/Library/Developer/Xcode/DerivedData/itlwm-<id>/Build/Products/Release/Tahoe/AirportItlwm.kext`
+(or `.../Release/Sequoia/...`). In Xcode, Product > Show Build Folder in Finder
+opens it.
 
 ## AirportItlwm on macOS Sequoia
 
