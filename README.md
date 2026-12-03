@@ -95,12 +95,7 @@ The `AirportItlwm-Sequoia` target supports macOS Sequoia 15.2 and later on x86_6
 through the native Wi-Fi interface. It has been tested on macOS 15.8 (24H23).
 Sequoia and Tahoe use separate ABI headers and build products.
 
-With the same MacKernelSDK checkout described below:
-
-```sh
-xcodebuild -project itlwm.xcodeproj -scheme AirportItlwm-Sequoia \
-  -configuration Release ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO build
-```
+To build it, see Building.
 
 Use this kext only on Darwin 24.2.0–24.99.99. Keep the Tahoe kext restricted to
 Darwin 25.x when both systems share an OpenCore configuration. HE remains opt-in
@@ -118,13 +113,7 @@ including scanning, connecting, network switching, and private Wi-Fi addresses.
 - Device support follows the upstream hardware table; Tahoe compatibility still
   requires validation on each adapter.
 
-To build locally, install Xcode and Python 3, and check out MacKernelSDK commit
-`3f750085caa17ec3a7880f11c11bf4f48cd6a164` in `MacKernelSDK/`:
-
-```sh
-xcodebuild -project itlwm.xcodeproj -scheme AirportItlwm-Tahoe \
-  -configuration Release ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO build
-```
+To build it, see Building.
 
 ## Questions and Issues
 
